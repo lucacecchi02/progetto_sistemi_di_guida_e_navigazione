@@ -32,7 +32,9 @@ for k = 1:N
     Cnb = rm_all(:, :, k);   % C_n^b: ruota da NED a Body
     f_b_id(k, :) = (Cnb * (acc_n_f(k, :).' - g_n)).';
 end
-
+acc   = f_b_id;    % IDEALE: bias e rumore li aggiunge "basic sensor model ACC"
+vel_n = vel_n_f;   % Ground truth velocità
+pos   = pos_f;     % Ground truth posizione
 w_b_id = pqr; % Velocità angolari ideali in terna corpo [rad/s]
 
 % Aggiunta di bias costante b_a (solo accelerometro) e rumore bianco gaussiano
@@ -140,4 +142,4 @@ save('sensor_data_uav.mat', ...
      'fs_mag', 'dec_mag', 'idx_mag', 'time_mag', 'm_b_id', 'm_b_meas', ...
      'fs_alt', 'dec_alt', 'idx_alt', 'time_alt', 'z_alt_id', 'z_alt_meas', ...
      'fs_bo',  'dec_bo',  'idx_bo',  'time_bo',  'alpha_bo_id', 'alpha_bo_meas', ...
-     'sigma_acc', 'sigma_gyr', 'sigma_mag', 'sigma_alt', 'sigma_bo');
+     'sigma_acc', 'sigma_gyr', 'sigma_mag', 'sigma_alt', 'sigma_bo', 'acc', 'vel_n', 'pos' );
