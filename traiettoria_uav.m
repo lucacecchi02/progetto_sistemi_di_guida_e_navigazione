@@ -301,10 +301,13 @@ try
 catch
 end
 
-patch(area_E, area_N, area_Z, [0.85 0.93 0.85], ...
-    'EdgeColor', [0.2 0.55 0.2], 'LineWidth', 1.5, 'FaceAlpha', 0.55);
+% Versante opaco chiaro (niente FaceAlpha -> PDF vettoriale istantaneo)
+patch(area_E, area_N, area_Z, [0.91 0.96 0.91], ...
+    'EdgeColor', [0.2 0.55 0.2], 'LineWidth', 1.5);
 hold on; grid on;
-plot3(pos_f(:,2), pos_f(:,1), -pos_f(:,3), 'b-', 'LineWidth', 1.8);
+
+idx_p = 1:20:size(pos_f, 1);  % Sottocampionamento solo per il grafico (10 Hz)
+plot3(pos_f(idx_p,2), pos_f(idx_p,1), -pos_f(idx_p,3), 'b-', 'LineWidth', 1.8);
 plot3(pos_f(1,2), pos_f(1,1), -pos_f(1,3), 'go', 'MarkerSize', 8, 'MarkerFaceColor', 'g');
 plot3(pos_f(end,2), pos_f(end,1), -pos_f(end,3), 'rs', 'MarkerSize', 8, 'MarkerFaceColor', 'r');
 plot3(stazioni(:,2), stazioni(:,1), -stazioni(:,3), 'k^', 'MarkerSize', 9, 'MarkerFaceColor', 'y');
@@ -330,6 +333,7 @@ zlim([-10 70]); view(38, 28);
 if ~exist('figure_relazione/01_traiettoria', 'dir')
     mkdir('figure_relazione/01_traiettoria');
 end
+drawnow;
 exportgraphics(fig3d, 'figure_relazione/01_traiettoria/traj_3d_uav.pdf', ...
     'ContentType', 'vector', 'BackgroundColor', 'white');
 exportgraphics(fig3d, 'figure_relazione/01_traiettoria/traj_3d_uav.png', ...
