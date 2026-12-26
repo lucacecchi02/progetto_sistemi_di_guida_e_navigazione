@@ -54,11 +54,10 @@ Nella simulazione, rumori e bias sono aggiunti **dentro il modello Simulink** a 
 
 1. `traiettoria_uav.m`
 2. `genera_sensori.m`
-3. `allinea_nomi.m`
-4. Eseguire `navigation_filter_flat_earth.slx`.
-5. Eseguire `save('risultati_ekf_uav.mat', 'out');` nella Command Window.
-6. `validazione_ekf.m`
-7. `esporta_tutte_figure_relazione.m`
+3. Eseguire `navigation_filter_flat_earth.slx`.
+4. Eseguire `save('risultati_ekf_uav.mat', 'out');` nella Command Window.
+5. `validazione_ekf.m`
+6. `esporta_tutte_figure_relazione.m`
 
 `verifica_osservabilita.m` si può lanciare in qualsiasi momento dopo il passo 1. L'analisi lungo la traiettoria richiede `ground_truth_uav.mat`.
 
