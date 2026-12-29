@@ -65,9 +65,15 @@ end
 time    = time(:);
 N       = length(time);
 T_end   = time(end);
-xl_fin    = [max(0, T_end - 40), T_end];   % Ultimi 40 s (620-660 s) per zoom assetto
-xl_pos_id = [T_end - 0.10, T_end];         % Ultimi 0.10 s (659.90-660.00 s) per posizioni
-xl_vel_id = [606.86, 606.91];              % Ultimo rettilineo a regime (0.05 s) per velocità (oppure [408.04, 408.09])
+xl_fin      = [max(0, T_end - 40), T_end]; % Ultimi 40 s (620-660 s) per zoom assetto open-loop
+xl_pos_id   = [T_end - 0.10, T_end];       % Ultimi 0.10 s (659.90-660.00 s) per posizioni ideali
+xl_vel_id   = [606.86, 606.91];            % Ultimo rettilineo a regime (0.05 s) per velocità ideali
+xl_pD_zoom  = [629, 654];                  % Zoom quota EKF vs barometro (25 s a quota costante)
+xl_vel_zoom = [0, 60];                     % Zoom velocità EKF (transitorio iniziale)
+xl_att_zoom  = [0, 60];                    % Zoom rollio e beccheggio EKF (transitorio iniziale)
+xl_psi_zoom  = [50, 70];                   % Zoom imbardata EKF (primo rettilineo)
+yl_err3s_phi = [-1.0, 1.0];                % Limite Y [deg] per err3s_phi (taglia picco iniziale)
+yl_err3s_psi = [-1.2, 1.2];                % Limite Y [deg] per err3s_psi (usa [-1.5, 1.5] se vuoi più margine)
 wrap_pi = @(a) mod(a + pi, 2*pi) - pi;
 
 pos_true = estrai_serie(pos_f, N);
@@ -253,8 +259,9 @@ title('Traiettoria Orizzontale NED (Dettaglio Double-Grid): Ground Truth vs EKF'
 legend('Ground Truth', 'Stima EKF (12 stati)', 'Stazioni BO', 'Location', 'best');
 salva_fig(fig, d3, 'ekf_traiettoria_2d_zoom');
 
-% Posizione EKF (su p_D sovrappone anche la misura del barometro)
+% Posizione EKF (su p_D sovrappone anche la misura del barometro) + Zoom
 for i = 1:3
+    % Vista completa (0-660 s)
     fig = nuova_fig();
     if i == 3 && ~isempty(t_baro)
         plot(t_baro, z_baro, '.', 'Color', [0.78 0.78 0.78], 'MarkerSize', 4); hold on;
@@ -269,10 +276,65 @@ for i = 1:3
         legend('Ground Truth', 'Stima EKF', 'Location', 'best');
     end
     salva_fig(fig, d3, ['ekf_' nomi_p{i}]);
+
+    % Zoom posizione
+    fig = nuova_fig();
+    if i <= 2
+        % p_N e p_E: 20 s attorno alla virata con errore EKF più visibile
+        zc = find(vel_true(1:end-1, i) .* vel_true(2:end, i) <= 0 & ...
+                  time(1:end-1) > 60 & time(1:end-1) < T_end - 30);
+        if ~isempty(zc)
+            [~, best_k] = max(abs(pos_true(zc, i) - X_hat(zc, i)));
+            tc = time(zc(best_k));
+        else
+            tc = 150;
+        end
+        xl = [max(0, tc - 10), min(T_end, tc + 10)];
+        idx = (time >= xl(1) & time <= xl(2));
+
+        plot(time(idx), pos_true(idx, i), 'k-', 'LineWidth', 1.6); hold on; grid on;
+        plot(time(idx), X_hat(idx, i), 'b--', 'LineWidth', 1.3);
+        xlim(xl);
+        y_all = [pos_true(idx, i); X_hat(idx, i)];
+        pad = max(0.12 * (max(y_all) - min(y_all)), 0.2);
+        ylim([min(y_all) - pad, max(y_all) + pad]);
+        xlabel('Tempo [s]'); ylabel('Posizione [m]');
+        title(sprintf('Stima EKF: %s (Zoom %.0f-%.0f s)', tit_p{i}, xl(1), xl(2)));
+        legend('Ground Truth', 'Stima EKF', 'Location', 'best');
+        fprintf('Zoom %s salvato su finestra [%.0f, %.0f] s\n', nomi_p{i}, xl(1), xl(2));
+    else
+        % p_D: zoom a quota costante con nuvola barometro a 20 Hz
+        xl = xl_pD_zoom;
+        idx = (time >= xl(1) & time <= xl(2));
+        hold on; grid on;
+        if ~isempty(t_baro)
+            idx_b = (t_baro >= xl(1) & t_baro <= xl(2));
+            plot(t_baro(idx_b), z_baro(idx_b), '.', 'Color', [0.68 0.68 0.68], 'MarkerSize', 7);
+            y_all = [z_baro(idx_b); pos_true(idx, 3); X_hat(idx, 3)];
+        else
+            y_all = [pos_true(idx, 3); X_hat(idx, 3)];
+        end
+        plot(time(idx), pos_true(idx, 3), 'k-', 'LineWidth', 1.6);
+        plot(time(idx), X_hat(idx, 3), 'b--', 'LineWidth', 1.3);
+        xlim(xl);
+        pad = max(0.12 * (max(y_all) - min(y_all)), 0.1);
+        ylim([min(y_all) - pad, max(y_all) + pad]);
+        xlabel('Tempo [s]'); ylabel('Posizione [m]');
+        if ~isempty(t_baro)
+            title(sprintf('Stima EKF %s vs Barometro (Zoom %.0f-%.0f s)', tit_p{3}, xl(1), xl(2)));
+            legend('Misura Barometro (20 Hz)', 'Ground Truth', 'Stima EKF', 'Location', 'best');
+        else
+            title(sprintf('Stima EKF: %s (Zoom %.0f-%.0f s)', tit_p{3}, xl(1), xl(2)));
+            legend('Ground Truth', 'Stima EKF', 'Location', 'best');
+        end
+        fprintf('Zoom pD salvato su finestra [%.0f, %.0f] s\n', xl(1), xl(2));
+    end
+    salva_fig(fig, d3, ['ekf_' nomi_p{i} '_zoom']);
 end
 
-% Velocità EKF
+% Velocità EKF (+ zoom transitorio iniziale)
 for i = 1:3
+    % Vista completa (0-660 s)
     fig = nuova_fig();
     plot(time, vel_true(:,i), 'k-', 'LineWidth', 1.5); hold on; grid on;
     plot(time, X_hat(:,i+3), 'b--', 'LineWidth', 1.2);
@@ -280,6 +342,21 @@ for i = 1:3
     title(['Stima EKF: ' tit_v{i}]);
     legend('Ground Truth', 'Stima EKF', 'Location', 'best');
     salva_fig(fig, d3, ['ekf_' nomi_v{i}]);
+
+    % Zoom velocità
+    xl  = xl_vel_zoom;
+    idx = (time >= xl(1) & time <= xl(2));
+    fig = nuova_fig();
+    plot(time(idx), vel_true(idx, i), 'k-', 'LineWidth', 1.6); hold on; grid on;
+    plot(time(idx), X_hat(idx, i+3), 'b--', 'LineWidth', 1.3);
+    xlim(xl);
+    y_all = [vel_true(idx, i); X_hat(idx, i+3)];
+    pad   = max(0.12 * (max(y_all) - min(y_all)), 0.05);
+    ylim([min(y_all) - pad, max(y_all) + pad]);
+    xlabel('Tempo [s]'); ylabel('Velocità [m/s]');
+    title(sprintf('Stima EKF: %s (Zoom %.0f-%.0f s)', tit_v{i}, xl(1), xl(2)));
+    legend('Ground Truth', 'Stima EKF', 'Location', 'best');
+    salva_fig(fig, d3, ['ekf_' nomi_v{i} '_zoom']);
 end
 
 % Confronto completo a 3 curve: True vs EKF vs Open-Loop
@@ -305,7 +382,7 @@ if has_ol
     end
 end
 
-% Assetto EKF: Ground Truth vs EKF vs Meccanizzazione (+ zoom transitorio iniziale)
+% Assetto EKF: Ground Truth vs EKF vs Meccanizzazione (+ zoom)
 for i = 1:3
     if i == 3
         yt = rad2deg(unwrap(rpy_true(:,i)));
@@ -334,16 +411,20 @@ for i = 1:3
             title(['Stima EKF vs Open-Loop: ' tit_a{i}]);
             salva_fig(fig, d3, ['ekf_' nomi_a{i}]);
         else
-            xlim([0 60]);
-            % --- Ricalcolo ylim sulla finestra 0-60 s ---
-            idx_z = (time >= 0 & time <= 60);
+            if i == 3
+                xl_a = xl_psi_zoom;
+            else
+                xl_a = xl_att_zoom;
+            end
+            xlim(xl_a);
+            idx_z = (time >= xl_a(1) & time <= xl_a(2));
             y_vis = [yt(idx_z); ye(idx_z)];
             if ~isempty(yo), y_vis = [y_vis; yo(idx_z)]; end
             ymin = min(y_vis); ymax = max(y_vis);
             pad  = max(0.08 * (ymax - ymin), 1e-3);
             ylim([ymin - pad, ymax + pad]);
-            % --------------------------------------------
-            title(['Stima EKF vs Open-Loop: ' tit_a{i} ' (Zoom Transitorio 0-60 s)']);
+            title(sprintf('Stima EKF vs Open-Loop: %s (Zoom %.0f-%.0f s)', ...
+                tit_a{i}, xl_a(1), xl_a(2)));
             salva_fig(fig, d3, ['ekf_' nomi_a{i} '_zoom']);
         end
     end
@@ -394,7 +475,13 @@ if ~isempty(P_out)
         fig = nuova_fig();
         plot(time, err_ekf(:,i)*scala, 'b-', 'LineWidth', 1.1); hold on; grid on;
         plot(time,  banda_3s(:,i)*scala, 'r--', 'LineWidth', 1.1);
-        plot(time, -banda_3s(:,i)*scala, 'r--', 'LineWidth', 1.1);
+        plot(time, -banda_3s(:,i)*scala, 'r--', 'LineWidth', 1.1, 'HandleVisibility', 'off');
+        xlim([0, T_end]);
+        if i == 7
+            ylim(yl_err3s_phi);
+        elseif i == 9
+            ylim(yl_err3s_psi);
+        end
         xlabel('Tempo [s]'); ylabel(lbl_err{i});
         title([tit_err{i} ' e Bande \pm3\sigma']);
         legend('Errore EKF', '\pm3\sigma', 'Location', 'best');
